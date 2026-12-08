@@ -89,30 +89,34 @@ miért a régi kód fut.
 
 A szolgáltatás a **`mrz.guest.guru`** szerveren fut, **pm2** alatt. Élesítés:
 
+2026-12-08 óta a `gg-thf` gépen fut (DigitalOcean ams3, IT-2146). A régi
+`mrz.guest.guru` Lightsail-gépről költözött; az `mrz.guest.guru` ma CNAME a
+`thf.guest.guru`-ra. A gépen nincs git-checkout: a kód a helyi, frissített
+`main`-ről megy fel `rsync`-kel.
+
 ```bash
 # 1. push a main-re — ettől még NEM történik semmi
-ssh ubuntu@mrz.guest.guru
-cd ~/channex-gql
-git pull
-pm2 restart channex-gql      # lásd a watch-megjegyzést lent
-pm2 logs channex-gql --lines 50
+git checkout main && git pull
+# csak a gitben követett fájlok mennek fel (a helyi .env.yaml-t és társait nem viszi)
+git ls-files -z | rsync -rlt --from0 --files-from=- ./ thf:/opt/mrz/channex-gql/
+ssh thf 'cd /opt/mrz/channex-gql && chown -R mrz:mrz . && sudo -u mrz npm ci --omit=dev && systemctl restart channex-gql && systemctl is-active channex-gql'
+ssh thf 'journalctl -u channex-gql -n 50 --no-pager'
 ```
 
 | | |
 | -- | -- |
-| szerver | `ubuntu@mrz.guest.guru` (`3.66.125.224`) |
-| checkout | `/home/ubuntu/channex-gql` |
-| pm2 app | `channex-gql` (id 1, fork mode) |
+| szerver | `ssh thf` (tailnet `gg-thf`, nyilvános IP `142.93.232.187`) |
+| könyvtár | `/opt/mrz/channex-gql` (tulajdonos: `mrz`) |
+| folyamat | systemd `channex-gql.service`, port 4000 |
+| TLS + proxy | Caddy (`/etc/caddy/Caddyfile`) → `localhost:4000` |
 | élő végpont | `https://channex.guest.guru/graphql` |
 
-**pm2 `watch`:** a `pm2 jlist` szerint a figyelt útvonal `['node']`
-(mérve 2026-11-04), ezért a forrásfájlok frissítése utáni automatikus
-újraindulásra ne támaszkodj. Mindig indítsd újra név szerint a
-`channex-gql` folyamatot, és ellenőrizd a státuszt és a GraphQL-választ.
+Ellenőrzés deploy után: `curl -s -X POST -H 'content-type: application/json'
+--data '{"query":"{__typename}"}' https://channex.guest.guru/graphql` → 200.
 
-⚠️ **Ugyanez a gép futtat két másik szolgáltatást is** (`gg3-tools`, `viza`),
-tehát a pm2-t **egészében ne** állítsd le/indítsd újra — mindig névre szólóan
-dolgozz (`pm2 restart channex-gql`).
+⚠️ **Ugyanez a gép futtatja a VIZA THF-et is** (docker, `/opt/thf`). Ne
+indítsd újra a gépet vagy a dockert a channex-deploy miatt; csak a
+`channex-gql` szolgáltatást.
 
 A gg3-functions GraphQL kliensként hívja ezt közvetlenül — **nem** Hasura remote
 schema.
