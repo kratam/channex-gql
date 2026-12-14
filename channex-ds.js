@@ -5,6 +5,7 @@ const { STATUS_CODES } = require("http");
 const { RESTDataSource } = require("apollo-datasource-rest");
 const { ApolloError } = require("apollo-server-core");
 const { reservePropertyRequest } = require("./property-limiter");
+const { recordRetryAfter, checkRetryAfter } = require("./retry-after");
 const ono = require("@jsdevtools/ono");
 const qs = require("qs");
 const cloneDeepWith = require("lodash.clonedeepwith");
@@ -153,6 +154,7 @@ class ChannexAPI extends RESTDataSource {
         if (Number.isFinite(at)) retryAfter = new Date(at).toUTCString();
       }
     }
+    if (response.status === 429) recordRetryAfter(request, retryAfter);
     // A title-duplikáció belső kezelése csak a rögzített hibaszöveget igényli.
     const duplicateTitle = errors?.details?.title?.some?.((value) => typeof value === "string" && value.includes("Duplication in Rate Plan title is not allowed"));
     const detailFields = Object.keys(errors?.details || {}).filter((field) => /^[a-z_][a-z0-9_.\[\]-]{0,63}$/i.test(field));
@@ -194,6 +196,7 @@ class ChannexAPI extends RESTDataSource {
   async willSendRequest(request) {
     const apiKey = this.context.CHANNEX_API_KEY || process.env.CHANNEX_API_KEY;
     request.headers.set("user-api-key", apiKey);
+    checkRetryAfter(request);
     if (request.method === "POST" && ["restrictions", "availability"].includes(request.path?.replace(/^\/|\/$/g, ""))) {
       const route = request.path.replace(/^\/|\/$/g, "");
       reservePropertyRequest(route, (request.body?.values || []).map((value) => value.property_id).filter(Boolean));
