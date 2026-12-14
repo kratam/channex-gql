@@ -1,10 +1,10 @@
 const { ApolloError } = require('apollo-server-core');
 
-// A gateway egy pm2 forkban fut. Közös számláló kell a kérésenként létrejövő
+// A gateway egy folyamatban fut. Közös számláló kell a kérésenként létrejövő
 // DataSource-oknak; a sikertelen upstream kísérlet is fogyasztja a keretet.
 const createPropertyLimiter = (now = () => Date.now()) => {
   const attempts = new Map();
-  // pm2 restart után az előző process számlálóját nem ismerjük: egy teljes
+  // Újraindítás után az előző process számlálóját nem ismerjük: egy teljes
   // ablakot kivárunk. Így nincs restart miatti kvóta-túllépés vagy új tár.
   const safeStart = now() + 60000;
   return (route, propertyIds) => {

@@ -87,7 +87,7 @@ CI kizárólag `npm ci` + `npm test` ellenőrzést futtat Node 22-n, nem élesí
 a property-limit és a PII-mentes hibák regressziós tesztjeit futtatja. Aki azt hiszi, hogy a push kiviszi a változást, órákig fogja keresni,
 miért a régi kód fut.
 
-A szolgáltatás a **`mrz.guest.guru`** szerveren fut, **pm2** alatt. Élesítés:
+2026-12-14-én ellenőrizve: a `channex-gql.service` aktív, systemd kezeli.
 
 2026-12-08 óta a `gg-thf` gépen fut (DigitalOcean ams3, IT-2146). A régi
 `mrz.guest.guru` Lightsail-gépről költözött; az `mrz.guest.guru` ma CNAME a

@@ -59,4 +59,52 @@ async function main() {
   for (let i = 0; i < 10; i++) reserve('restrictions', ['property-C']);
   console.log('OK: 429 (2 GraphQL eset), PII-mentes hibák/logok, property gördülő ablak és atomi többpropertys foglalás');
 }
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+main().then(sharedWait).catch((e) => { console.error(e); process.exitCode = 1; });
+
+async function sharedWait() {
+  const realNow = Date.now;
+  let now = Math.ceil(realNow() / 1000) * 1000 + 61000;
+  Date.now = () => now;
+  let calls = 0;
+  function client(key, status = 200, header) {
+    const api = new ChannexAPI({ logger: { warn() {} } });
+    api.context = { CHANNEX_API_KEY: key };
+    api.httpCache = { fetch: async request => {
+      calls++;
+      return new Response(JSON.stringify(status === 429
+        ? { errors: { details: { retry_after: 7 } } } : { data: [] }), {
+        url: request.url, status,
+        headers: { 'Content-Type': 'application/json', ...(header && { 'Retry-After': header }) },
+      });
+    } };
+    return api;
+  }
+  const rejected = seconds => error => {
+    assert.equal(error.extensions.response.status, 429);
+    assert.equal(error.extensions.response.retryAfter, String(seconds));
+    assert(!JSON.stringify(error).includes('synthetic-key'));
+    return true;
+  };
+  try {
+    const key = 'synthetic-key';
+    await assert.rejects(client(key, 429).updateAvailability([{ property_id: 'p1' }]), rejected(7));
+    now += 1100;
+    await assert.rejects(client(key).updateAvailability([{ property_id: 'p2' }]), rejected(6));
+    assert.equal(calls, 1);
+    await client('other').updateAvailability([{ property_id: 'p2' }]);
+    await client(key).getBookingRevisionsFeed();
+    now += 5900;
+    await client(key).updateAvailability([{ property_id: 'p2' }]);
+    assert.equal(calls, 4);
+    const date = new Date(now + 60000).toUTCString();
+    await assert.rejects(client(key, 429, date).getBookingRevisionsFeed(), rejected(date));
+    now += 59001;
+    await assert.rejects(client(key).getBookingRevisionsFeed({ page: 2, limit: 3 }), rejected(1));
+    assert.equal(calls, 5);
+    now += 999;
+    await client(key).getBookingRevisionsFeed();
+    assert.equal(calls, 6);
+  } finally {
+    Date.now = realNow;
+  }
+}

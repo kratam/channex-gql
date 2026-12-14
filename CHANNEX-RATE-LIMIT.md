@@ -134,8 +134,17 @@ is számít; a helyben elutasított hívás nem megy a Channexre. Minden DataSou
 ugyanazt a számlálót használja, tehát az átfedő functions-futások is védettek.
 **Indítás/restart után 60 másodpercig** a két író végpont helyi 429-et ad, így a
 korábbi process elveszett számlálója nem nyit új keretet. Más végpontot ez nem fékez.
-Ez a jelenlegi **egyetlen pm2 forkra** szól; több gateway process/host előtt megosztott
+Ez a jelenlegi **egyetlen systemd-s folyamatra** szól; több gateway process/host előtt megosztott
 limiter kell. A gatewayt megkerülő klienseket ez a védelem nem számlálja.
+
+A 2026-12-14-i javítás a Channex 429-es válasza után a `POST availability`
+és a `GET booking_revisions/feed` hívásokat API-kulcsonként és végpontonként
+külön szünetelteti. Az időablakon belül az új kérés helyben kap 429-et a
+hátralévő másodpercekkel. A már elindított kérések közül a legkésőbbi határidő
+érvényes. Hiányzó várakozási időnél az első várakozás egy másodperc.
+A helyi property-limit nem állítja meg a többi szállást. A várakozást a folyamat
+memóriája tárolja, újraindításkor elvész. A partner még nem igazolta a keretek
+pontos hatókörét. A napi frissítés ütemezése változatlan.
 
 A gateway nem retry-zik. HTTP 429 és opcionális `Retry-After` a GraphQL
 `extensions.response.{status,retryAfter}` mezőiben jut tovább, a régi hibakódot és
@@ -209,8 +218,8 @@ kizárja őket. A worker nem végzett DB-írást vagy Channex ackot.
 
 ## Élesítési sorrend és ellenőrzés
 
-1. Koordinátori review és Tamás engedélye után **channex-gql előbb**, pm2-n név
-   szerint restart; 60 s startup-ablak kivárása. Ellenőrizendő: normál GraphQL
+1. Koordinátori review és Tamás engedélye után **channex-gql előbb**, csak a
+   `channex-gql.service` újraindítása; 60 s startup-ablak kivárása. Ellenőrizendő: normál GraphQL
    olvasás és process-státusz; éles 429-et teszt céljából nem generálunk.
 2. **gg3-functions** szokásos main → Cloud Build, a meglevő kapukkal.
 3. Hibalog és a hét napos ablakra szűrt revision-riasztás visszamérése.
