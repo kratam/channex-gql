@@ -63,6 +63,28 @@ async function main() {
     dataSources: () => ({ channexAPI: api }),
   });
   try {
+    // A REST-válasz tételes figyelmeztetése a GraphQL-en át is megmarad.
+    const rejected = {
+      property_id: "76387d84-c7f8-452a-bfc6-5156c29a398e",
+      room_type_id: "f4bad094-12a2-42f3-8db9-6d1006813f76",
+      availability: 1,
+      date: "2027-11-01",
+    };
+    for (const warnings of [[], [{ ...rejected, warning: { availability: ["invalid"] } }], null]) {
+      api.post = async (path, body) => {
+        assert.equal(path, "availability");
+        assert.equal(body.values[0].room_type_id, rejected.room_type_id);
+        return { meta: { message: "Success", warnings } };
+      };
+      const response = await server.executeOperation({
+        query: `mutation($values: [UpdateAvailabilityInput!]!) {
+          ch_updateAvailabilities(values: $values) { meta { message warnings } }
+        }`,
+        variables: { values: [rejected] },
+      });
+      assert.equal(response.errors, undefined);
+      assert.deepEqual(response.data.ch_updateAvailabilities.meta.warnings, warnings);
+    }
     for (const field of ["ch_bookingRevision", "ch_booking"]) {
       const argument =
         field === "ch_bookingRevision" ? "bookingRevisionId" : "bookingId";
