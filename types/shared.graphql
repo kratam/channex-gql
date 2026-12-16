@@ -68,6 +68,7 @@ type MutationResponse {
   meta: MutationMeta
 }
 type MutationMeta {
+  warnings: [JSONObject]
   message: String
 }
 
